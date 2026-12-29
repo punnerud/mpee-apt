@@ -54,7 +54,8 @@ for architecture, (wheel, glibc) in ARCHITECTURES.items():
     control.write_text(f"""Package: mpee
 Version: {version}
 Architecture: {architecture}
-Maintainer: MPEE <https://github.com/punnerud/mpee/issues>
+Maintainer: MPEE <punnerud@users.noreply.github.com>
+Bugs: https://github.com/punnerud/mpee/issues
 Installed-Size: {size}
 Depends: python3 (>= 3.8), libc6 (>= {glibc}), libgcc-s1
 Section: science
@@ -64,6 +65,11 @@ Description: offline routes, distance matrices and route planning for vehicles
  Reads a map from OpenStreetMap once. After that it finds routes, addresses and
  plans for many vehicles without a network. It also has OSRM's tools and HTTP API.
 """)
+    # Python's compiled files: made now, and gone with the package.
+    for name, does in (("postinst", '[ "$1" != configure ] || py3compile -p mpee /usr/lib/mpee'), ("prerm", "py3clean -p mpee")):
+        script = control.parent / name
+        script.write_text(f"#!/bin/sh\nset -e\n{does}\n")
+        script.chmod(0o755)
     # xz: Debian 11 can't read zstd, which newer Ubuntus choose.
     subprocess.run(["dpkg-deb", "-Zxz", "--build", "--root-owner-group", root, out / f"mpee_{version}_{architecture}.deb"],
                    check=True, stdout=subprocess.DEVNULL)

@@ -15,7 +15,7 @@ mpee build --quiet "$work/map.osm.pbf"
 mpee route 43.7311,7.4197 43.7402,7.4270 --cache "$work/map.osm.pbf" | tee "$work/route"
 grep -q '^distance: 1\.' "$work/route"
 apt-get remove -y mpee
-[ ! -e /usr/bin/mpee ] && [ ! -e /usr/lib/mpee ]
+if [ -e /usr/bin/mpee ] || [ -e /usr/lib/mpee ]; then echo "something is left behind" >&2; find /usr/lib/mpee; exit 1; fi
 bad=$(mktemp -d); chmod 755 "$bad"; cp -R "$out/." "$bad"; sed -i 's/^Label: .*/Label: Something else/' "$bad/dists/stable/InRelease"
 echo "deb [signed-by=$key] file://$bad stable main" > $list
 if apt-get update "${only[@]}" > "$work/bad" 2>&1; then echo "a changed index was accepted" >&2; exit 1; fi
