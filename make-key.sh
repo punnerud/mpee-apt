@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO=punnerud/mpee-apt NAME="MPEE apt repository"
-export GPG_TTY=$(tty || true)
+GPG_TTY=$(tty || true); export GPG_TTY
 [ ! -e key.asc ] || { echo "key.asc is there already: users trust that key, so no new one is made" >&2; exit 1; }
 gh auth status > /dev/null
 fingerprint() { gpg --batch --with-colons --list-secret-keys "=$NAME" 2> /dev/null | awk -F: '$1 == "fpr" && !n++ { print $10 }' || true; }

@@ -7,7 +7,7 @@ key=/usr/share/keyrings/mpee-try.asc list=/etc/apt/sources.list.d/mpee-try.list
 install -m 644 "$out/key.asc" $key
 chmod -R a+rX "$out"
 echo "deb [signed-by=$key] file://$out stable main" > $list
-only=(-o Dir::Etc::sourcelist=$list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 -o APT::Update::Error-Mode=any)
+only=(-o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 -o APT::Update::Error-Mode=any)
 apt-get update "${only[@]}"
 apt-get install -y mpee
 work=$(mktemp -d); cp "$map" "$work/map.osm.pbf"
