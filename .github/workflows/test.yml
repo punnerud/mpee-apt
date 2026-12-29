@@ -1,0 +1,50 @@
+# The packages of the newest release, with a key that is made here and thrown away.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          shellcheck *.sh
+          sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils lintian > /dev/null
+          mkdir debs && python3 build-debs.py debs
+          lintian --fail-on none debs/*.deb || true
+          export GPG_PASSPHRASE=for-this-test
+          gpg --batch --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --quick-generate-key test ed25519 sign 1d
+          ./build-repo.sh site test debs/*.deb
+          curl -fsSL --retry 5 --retry-all-errors -o monaco.osm.pbf https://raw.githubusercontent.com/Project-OSRM/osrm-backend/v6.0.0/test/data/monaco.osm.pbf
+          tar cf site.tar site monaco.osm.pbf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site.tar
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-24.04, ubuntu-24.04-arm]
+        image: ["debian:11", "debian:12", "debian:13", "ubuntu:20.04", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+      - run: |
+          tar xf site.tar
+          docker run --rm -v "$PWD:/w" -w /w ${{ matrix.image }} bash -c 'apt-get update -qq && ./try-repo.sh site monaco.osm.pbf'

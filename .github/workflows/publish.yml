@@ -1,0 +1,72 @@
+# Follows the releases on PyPI. The signing key is a secret of the environment `apt`, which only main may use.
+name: publish
+on:
+  schedule:
+    - cron: "47 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: publish
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    outputs:
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        run: |
+          set -euo pipefail
+          version=$(python3 build-debs.py)
+          there=$(curl -fsSL https://punnerud.github.io/mpee-apt/dists/stable/main/binary-amd64/Packages | sed -n 's/^Version: //p' || true)
+          echo "PyPI: $version, here: ${there:-nothing}"
+          if [ ! -e key.asc ]; then echo "::notice::there is no key yet: make-key.sh"
+          elif [ "$version" != "$there" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+  build:
+    needs: look
+    if: needs.look.outputs.new == 'yes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: apt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils > /dev/null
+          mkdir "$RUNNER_TEMP/debs" && python3 build-debs.py "$RUNNER_TEMP/debs"
+      - name: Sign
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gpg"; mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_SIGNING_KEY" > "$GNUPGHOME/in.asc"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --import "$GNUPGHOME/in.asc" <<< "$GPG_PASSPHRASE"
+          print() { gpg --batch --with-colons "$@" | awk -F: '$1 == "fpr" && !n++ { print $10 }'; }
+          key=$(print --list-secret-keys)
+          # key.asc is what users were told to trust, so another key is refused.
+          [ "$key" = "$(print --show-keys key.asc)" ] || { echo "::error::the secret key isn't the one in key.asc"; exit 1; }
+          ./build-repo.sh "$RUNNER_TEMP/site" "$key" "$RUNNER_TEMP"/debs/*.deb
+          rm -rf "$GNUPGHOME"
+      - run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/monaco.osm.pbf" https://raw.githubusercontent.com/Project-OSRM/osrm-backend/v6.0.0/test/data/monaco.osm.pbf
+          sudo ./try-repo.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/monaco.osm.pbf"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
