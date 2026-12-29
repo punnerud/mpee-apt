@@ -70,7 +70,7 @@ Description: offline routes, distance matrices and route planning for vehicles
         script = control.parent / name
         script.write_text(f"#!/bin/sh\nset -e\n{does}\n")
         script.chmod(0o755)
-    # xz: Debian 11 can't read zstd, which newer Ubuntus choose.
+    # xz: Debian's older dpkg can't read zstd, which Ubuntu chooses.
     subprocess.run(["dpkg-deb", "-Zxz", "--build", "--root-owner-group", root, out / f"mpee_{version}_{architecture}.deb"],
                    check=True, stdout=subprocess.DEVNULL)
     shutil.rmtree(root)
