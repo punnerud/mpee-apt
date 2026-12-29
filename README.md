@@ -1,6 +1,6 @@
 # apt packages of MPEE
 
-**Nothing is published here yet.** This will be the package repository for [MPEE](https://github.com/punnerud/mpee):
+The package repository for [MPEE](https://github.com/punnerud/mpee):
 offline routing, distance matrices and route planning for vehicles in one program. For Debian 12 and Ubuntu 20.04 or newer, on
 amd64 and arm64:
 
